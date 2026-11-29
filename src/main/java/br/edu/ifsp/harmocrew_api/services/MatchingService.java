@@ -69,7 +69,13 @@ public class MatchingService {
 
 		// Estilo: 1.0 se o musico toca o estilo da vaga; senao, sobreposicao de palavras.
 		boolean hasStyle = project.getMusicalStyle() != null && !project.getMusicalStyle().isBlank();
-		double style = hasStyle ? styleSimilarity(project.getMusicalStyle(), artist.getMusicalStyles()) : 0;
+		double style;
+		if (hasStyle) {
+			style = styleSimilarity(project.getMusicalStyle(), artist.getMusicalStyles());
+		}
+		else {
+			style = 0;
+		}
 		breakdown.add(new CriterionScore("STYLE", WEIGHT_STYLE, pct(style), hasStyle));
 
 		// Instrumentos: fracao das necessidades da vaga cobertas pelo musico.
@@ -79,27 +85,59 @@ public class MatchingService {
 		}
 		Set<String> matchedInstruments = intersection(project.getNeeds(), skills);
 		boolean hasNeeds = !project.getNeeds().isEmpty();
-		double instruments = hasNeeds ? (double) matchedInstruments.size() / project.getNeeds().size() : 0;
+		double instruments;
+		if (hasNeeds) {
+			instruments = (double) matchedInstruments.size() / project.getNeeds().size();
+		}
+		else {
+			instruments = 0;
+		}
 		breakdown.add(new CriterionScore("INSTRUMENTS", WEIGHT_INSTRUMENTS, pct(instruments), hasNeeds));
 
 		// Influencias: fracao das influencias desejadas que o musico compartilha.
 		Set<String> matchedInfluences = intersection(project.getDesiredInfluences(), artist.getInfluences());
 		boolean hasInfluences = !project.getDesiredInfluences().isEmpty();
-		double influences = hasInfluences
-			? (double) matchedInfluences.size() / project.getDesiredInfluences().size()
-			: 0;
+		double influences;
+		if (hasInfluences) {
+			influences = (double) matchedInfluences.size() / project.getDesiredInfluences().size();
+		}
+		else {
+			influences = 0;
+		}
 		breakdown.add(new CriterionScore("INFLUENCES", WEIGHT_INFLUENCES, pct(influences), hasInfluences));
 
 		// Localizacao: mesma cidade = 1.0.
 		boolean hasLocation = project.getLocation() != null && !project.getLocation().isBlank();
-		double location = hasLocation && normalize(project.getLocation()).equals(normalize(artist.getCity())) ? 1 : 0;
+		double location;
+		if (hasLocation && normalize(project.getLocation()).equals(normalize(artist.getCity()))) {
+			location = 1;
+		}
+		else {
+			location = 0;
+		}
 		breakdown.add(new CriterionScore("LOCATION", WEIGHT_LOCATION, pct(location), hasLocation));
 
-		int appliedWeight = breakdown.stream().filter(CriterionScore::applied).mapToInt(CriterionScore::weight).sum();
-		double weighted = breakdown.stream().filter(CriterionScore::applied)
-			.mapToDouble(criterion -> criterion.weight() * criterion.score() / 100.0).sum();
-		int total = appliedWeight == 0 ? 0 : (int) Math.round(weighted * 100 / appliedWeight);
+		int appliedWeight = sumAppliedWeights(breakdown);
+		double weighted = sumWeightedScores(breakdown);
+		int total;
+		if (appliedWeight == 0) {
+			total = 0;
+		}
+		else {
+			total = (int) Math.round(weighted * 100 / appliedWeight);
+		}
 		return new Score(total, breakdown, matchedInstruments, matchedInfluences);
+	}
+
+	// Soma dos pesos dos criterios que a vaga define.
+	private static int sumAppliedWeights(List<CriterionScore> breakdown) {
+		return breakdown.stream().filter(CriterionScore::applied).mapToInt(CriterionScore::weight).sum();
+	}
+
+	// Soma ponderada das notas dos criterios que a vaga define.
+	private static double sumWeightedScores(List<CriterionScore> breakdown) {
+		return breakdown.stream().filter(CriterionScore::applied)
+			.mapToDouble(criterion -> criterion.weight() * criterion.score() / 100.0).sum();
 	}
 
 	/*
